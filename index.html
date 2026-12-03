@@ -103,6 +103,11 @@ main{padding-bottom:calc(40px + env(safe-area-inset-bottom,0px))}
 .grp .st{min-width:92px}
 @media(max-width:480px){.grp .st{min-width:84px;font-size:12px}.ico{width:36px;height:36px;font-size:20px}}
 .shop .row{grid-template-columns:auto auto 1fr auto}
+.nm[data-q]{cursor:pointer}
+.add{grid-column:1/-1;border:1.5px dashed color-mix(in srgb,var(--gc) 45%,var(--line));background:none;color:var(--ink);border-radius:12px;width:100%;min-height:44px;margin:8px 0;font:600 14px Inter,sans-serif;cursor:pointer}
+.addf{display:grid;gap:8px;margin:8px 0;padding:12px;border-radius:12px;background:var(--bg)}
+.addf input,.addf select{font:16px Inter,sans-serif;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px;width:100%}
+.edit .warn{margin-left:auto}
 </style>
 </head>
 <body>
@@ -157,7 +162,7 @@ main{padding-bottom:calc(40px + env(safe-area-inset-bottom,0px))}
     <p class="note">Uma linha por item: <b>Nome | regra | contexto | observação</b>. Use "# Categoria" para abrir um grupo. Regras: dia, dobro, margem, limite, fralda, tarefa ou um número. Contextos: praia, frio, aviao, carro, intl.</p>
     <div class="foot" style="margin-top:8px"><button class="btn" id="esalvar">Salvar</button><button class="btn" id="efechar">Fechar</button><span class="note" id="emsg"></span></div>
   </section>
-  <p class="note">Toque no botão para avançar: Pendente → Separado → Na mala. Toque na quantidade para ajustar. As listas ficam na nuvem, protegidas por login.</p>
+  <p class="note">Toque no botão para avançar: Pendente → Separado → Na mala. Toque no nome do item para ajustar a quantidade ou excluir. As listas ficam na nuvem, protegidas por login.</p>
 </div></main>
 
 <script type="module" src="app.js"></script>
