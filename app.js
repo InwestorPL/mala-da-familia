@@ -1,4 +1,5 @@
 import {firebaseConfig} from './config.js';
+import {GRUPOS,grupoDe,iconeDe} from './icones.js';
 
 // As listas NÃO ficam no código: vêm do Firebase (protegidas por login) e ficam guardadas no aparelho para uso offline.
 // Formato de cada lista: linhas "Nome | regra | contexto | observação", e "# Categoria" para separar grupos.
@@ -8,7 +9,7 @@ function montar(L){
   for(const pf of (L?.perfis||[])){let cat='';for(const raw of String(pf.txt||'').split('\n')){const l=raw.trim();if(!l)continue;if(l[0]==='#'){cat=l.slice(1).trim();continue}
     const [nome,regra='',ctx='',nota='']=l.split('|').map(s=>s.trim());if(!nome)continue;
     let id=(pf.id+'-'+nome).normalize('NFD').replace(/[^\w-]+/g,'').toLowerCase().slice(0,60);while(seen[id])id+='x';seen[id]=1;
-    ITENS.push({p:pf.id,cat,nome,regra:regra||'fixo',ctx,nota,id})}}
+    const g=grupoDe(cat,nome);ITENS.push({p:pf.id,cat,nome,regra:regra||'fixo',ctx,nota,id,g,ico:iconeDe(nome,g)})}}
 }
 try{montar(JSON.parse(localStorage.getItem('mala-listas')||'null'))}catch(e){}
 function guardarListas(){try{localStorage.setItem('mala-listas',JSON.stringify(LISTAS))}catch(e){}}
@@ -18,7 +19,10 @@ const REGRA_TXT={dia:'1 por dia',dobro:'2 por dia',margem:'1,5 por dia',limite:'
 const ROUPA=new Set(['dia','dobro','margem','limite']);
 
 let S={dias:5,ctx:{},m:{},c:{},o:{}};
-let tab='todos',ed=null,remote=null;
+let tab='todos',ed=null,remote=null,fech={};
+try{fech=JSON.parse(localStorage.getItem('mala-fech')||'{}')}catch(e){}
+const CORES=['#2f8cff','#d6336c','#f08c00','#7a5cff','#868e96','#0ca678'];
+const corP=id=>CORES[Math.max(0,PERFIS.findIndex(p=>p.id===id))%CORES.length];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 try{const l=JSON.parse(localStorage.getItem('mala')||'null');if(l)S=Object.assign(S,l)}catch(e){}
@@ -51,9 +55,12 @@ function render(){
     return `<button class="tab" role="tab" data-t="${k}" aria-selected="${tab===k}">${t}<small>${sm}</small></button>`}).join('');
   if(tab==='compras')return renderShop(A);
   const its=tab==='todos'?A:A.filter(i=>i.p===tab);
-  const groups=[];
-  for(const it of its){const g=(tab==='todos'?nomeP(it.p)+' · ':'')+it.cat;let G=groups.find(x=>x.g===g);if(!G)groups.push(G={g,a:[]});G.a.push(it)}
-  $('list').innerHTML=groups.map(G=>`<h2>${esc(G.g)}</h2>`+G.a.map(row).join('')).join('')||'<p class="empty">Nenhum item com os filtros atuais.</p>';
+  const html=GRUPOS.map(G=>{
+    const a=its.filter(i=>i.g===G.id);if(!a.length)return '';
+    const ok=a.filter(i=>S.m[i.id]===2).length,k=tab+':'+G.id,f=!!fech[k];
+    return `<section class="grp${f?' fechado':''}" style="--gc:${G.cor}"><button class="gh" data-g="${k}" aria-expanded="${!f}"><span class="gi">${G.ico}</span><span class="gn">${G.nome}</span><span class="gc">${ok}/${a.length}</span><span class="gb"><i style="width:${ok/a.length*100}%"></i></span><span class="chev">›</span></button>${f?'':a.map(row).join('')}</section>`;
+  }).join('');
+  $('list').innerHTML=html||'<p class="empty">Nenhum item com os filtros atuais.</p>';
 }
 function row(it){
   const s=S.m[it.id]||0,task=it.regra==='tarefa',q=qtd(it),man=typeof S.o?.[it.id]==='number';
@@ -61,11 +68,12 @@ function row(it){
   const lbl=task?(s===2?'✓ Feito':'A fazer'):['Pendente','Separado','✓ Na mala'][s];
   const qb=task?'<span></span>':`<button class="qty ${q===1&&!man?'one':''}" data-q="${it.id}" aria-label="Ajustar quantidade">${q}×</button>`;
   const edr=ed===it.id&&!task?`<div class="edit"><button class="btn" data-o="-1">−</button><b>${q}</b><button class="btn" data-o="1">+</button>${man?'<button class="btn" data-o="0">Voltar ao automático ('+auto(it)+')</button>':''}</div>`:'';
-  return `<div class="row ${s===2?'done':''}"><div class="nm">${esc(it.nome)}${sub?`<small>${esc(sub)}</small>`:''}</div>${qb}<button class="st" data-i="${it.id}" data-s="${s}">${lbl}</button>${edr}${task?'':`<button class="buy" data-b="${it.id}" aria-pressed="${!!S.c[it.id]}">${S.c[it.id]?'● Falta comprar':'+ Falta comprar'}</button>`}</div>`;
+  const quem=tab==='todos'?`<span class="pp" style="--pc:${corP(it.p)}">${esc(nomeP(it.p))}</span>`:'';
+  return `<div class="row ${s===2?'done':''}"><span class="ico" aria-hidden="true">${it.ico}</span><div class="nm">${esc(it.nome)}${quem||sub?`<small>${quem}${esc(sub)}</small>`:''}</div>${qb}<button class="st" data-i="${it.id}" data-s="${s}">${lbl}</button>${edr}${task?'':`<button class="buy" data-b="${it.id}" aria-pressed="${!!S.c[it.id]}">${S.c[it.id]?'● Falta comprar':'+ Falta comprar'}</button>`}</div>`;
 }
 function renderShop(A){
   const its=A.filter(i=>S.c[i.id]);
-  $('list').innerHTML=its.length?'<div class="shop"><h2>Lista de compras</h2>'+its.map(it=>`<label class="row"><input type="checkbox" data-b="${it.id}" checked><div class="nm">${esc(it.nome)}<small>${esc(nomeP(it.p))} · ${esc(it.cat)}</small></div><div class="qty">${qtd(it)}×</div></label>`).join('')+'</div><p class="note">Desmarque quando comprar.</p>':'<p class="empty">Nada para comprar. Marque "Falta comprar" em qualquer item da lista.</p>';
+  $('list').innerHTML=its.length?'<div class="shop"><h2>Lista de compras</h2>'+its.map(it=>`<label class="row"><input type="checkbox" data-b="${it.id}" checked><span class="ico" aria-hidden="true">${it.ico}</span><div class="nm">${esc(it.nome)}<small>${esc(nomeP(it.p))} · ${esc((GRUPOS.find(g=>g.id===it.g)||{}).nome||it.cat)}</small></div><div class="qty">${qtd(it)}×</div></label>`).join('')+'</div><p class="note">Desmarque quando comprar.</p>':'<p class="empty">Nada para comprar. Marque "Falta comprar" em qualquer item da lista.</p>';
 }
 
 document.addEventListener('click',e=>{
@@ -73,6 +81,7 @@ document.addEventListener('click',e=>{
   if(t.id==='dm'||t.id==='dp'){S.dias=Math.min(60,Math.max(1,S.dias+(t.id==='dp'?1:-1)));save({dias:S.dias})}
   else if(t.dataset.k){const k=t.dataset.k;S.ctx[k]=!S.ctx[k];save({ctx:{[k]:S.ctx[k]}})}
   else if(t.dataset.t){tab=t.dataset.t;ed=null;try{localStorage.setItem('mala-tab',tab)}catch(e){}}
+  else if(t.dataset.g){const k=t.dataset.g;fech[k]=!fech[k];try{localStorage.setItem('mala-fech',JSON.stringify(fech))}catch(e){}}
   else if(t.dataset.q){ed=ed===t.dataset.q?null:t.dataset.q}
   else if(t.dataset.o!==undefined){const it=ITENS.find(i=>i.id===ed);if(!it)return;S.o=S.o||{};const d=+t.dataset.o;
     S.o[ed]=d===0?null:Math.max(0,qtd(it)+d);save({o:{[ed]:S.o[ed]}})}

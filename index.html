@@ -85,6 +85,24 @@ main{padding-bottom:calc(40px + env(safe-area-inset-bottom,0px))}
 .card input,.card select,.card textarea{font:16px Inter,sans-serif;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px;width:100%}
 .card textarea{font:14px/1.5 ui-monospace,Menlo,monospace;resize:vertical}
 .erro{color:var(--buy);font-size:14px;margin:0;min-height:1em}
+.grp{margin-top:14px;border-radius:16px;background:color-mix(in srgb,var(--gc) 7%,var(--bg));padding:0 12px 4px}
+.gh{display:grid;grid-template-columns:auto 1fr auto auto;grid-template-rows:auto auto;column-gap:10px;align-items:center;width:100%;border:0;background:none;color:var(--ink);padding:12px 0 10px;cursor:pointer;text-align:left;font:inherit}
+.gi{grid-column:1;grid-row:1/3;width:40px;height:40px;border-radius:12px;background:var(--gc);display:grid;place-items:center;font-size:22px}
+.gn{grid-column:2;grid-row:1;font:700 16px Sora,sans-serif;text-align:left}
+.gc{grid-column:3;grid-row:1;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.chev{grid-column:4;grid-row:1/3;font-size:22px;color:var(--mute);transform:rotate(90deg);transition:transform .2s}
+.fechado .chev{transform:none}
+.gb{grid-column:2/4;grid-row:2;height:5px;border-radius:3px;background:color-mix(in srgb,var(--gc) 18%,transparent);overflow:hidden;margin-top:6px}
+.gb i{display:block;height:100%;background:var(--gc)}
+.grp .row{grid-template-columns:auto 1fr auto auto;gap:8px;padding:8px 0;border-bottom-color:color-mix(in srgb,var(--gc) 14%,var(--line))}
+.grp .row:last-child{border-bottom:0}
+.ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:22px;background:var(--bg);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gc,#888) 25%,transparent)}
+.row.done .ico{opacity:.55}
+.grp .buy,.grp .edit{grid-column:2/-1}
+.pp{display:inline-block;font-size:11px;font-weight:600;color:#fff;background:var(--pc);border-radius:999px;padding:0 7px;margin-right:6px}
+.grp .st{min-width:92px}
+@media(max-width:480px){.grp .st{min-width:84px;font-size:12px}.ico{width:36px;height:36px;font-size:20px}}
+.shop .row{grid-template-columns:auto auto 1fr auto}
 </style>
 </head>
 <body>
