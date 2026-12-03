@@ -1,0 +1,191 @@
+import {firebaseConfig} from './config.js';
+
+// As listas NÃO ficam no código: vêm do Firebase (protegidas por login) e ficam guardadas no aparelho para uso offline.
+// Formato de cada lista: linhas "Nome | regra | contexto | observação", e "# Categoria" para separar grupos.
+let LISTAS=null,PERFIS=[],ITENS=[];
+function montar(L){
+  LISTAS=L;PERFIS=(L?.perfis||[]).map(p=>({id:p.id,nome:p.nome}));ITENS=[];const seen={};
+  for(const pf of (L?.perfis||[])){let cat='';for(const raw of String(pf.txt||'').split('\n')){const l=raw.trim();if(!l)continue;if(l[0]==='#'){cat=l.slice(1).trim();continue}
+    const [nome,regra='',ctx='',nota='']=l.split('|').map(s=>s.trim());if(!nome)continue;
+    let id=(pf.id+'-'+nome).normalize('NFD').replace(/[^\w-]+/g,'').toLowerCase().slice(0,60);while(seen[id])id+='x';seen[id]=1;
+    ITENS.push({p:pf.id,cat,nome,regra:regra||'fixo',ctx,nota,id})}}
+}
+try{montar(JSON.parse(localStorage.getItem('mala-listas')||'null'))}catch(e){}
+function guardarListas(){try{localStorage.setItem('mala-listas',JSON.stringify(LISTAS))}catch(e){}}
+const CTX=[['praia','Praia / piscina'],['frio','Frio'],['aviao','Avião'],['carro','Carro'],['intl','Internacional'],['lavar','Tem máquina de lavar']];
+const REGRA={dia:d=>d,dobro:d=>d*2,margem:d=>Math.ceil(d*1.5),limite:d=>Math.min(3,Math.max(1,Math.ceil(d/2))),fralda:d=>d*8,fixo:()=>1,tarefa:()=>0};
+const REGRA_TXT={dia:'1 por dia',dobro:'2 por dia',margem:'1,5 por dia',limite:'1 a cada 2 dias, máx. 3',fralda:'8 por dia'};
+const ROUPA=new Set(['dia','dobro','margem','limite']);
+
+let S={dias:5,ctx:{},m:{},c:{},o:{}};
+let tab='todos',ed=null,remote=null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+try{const l=JSON.parse(localStorage.getItem('mala')||'null');if(l)S=Object.assign(S,l)}catch(e){}
+
+const auto=it=>{const f=REGRA[it.regra];let q=f?f(S.dias):(+it.regra||1);if(S.ctx.lavar&&ROUPA.has(it.regra))q=Math.max(1,Math.ceil(q/2));return q};
+const qtd=it=>{const o=S.o&&S.o[it.id];return typeof o==='number'?o:auto(it)};
+const ativos=()=>ITENS.filter(it=>!it.ctx||S.ctx[it.ctx]);
+const nomeP=id=>(PERFIS.find(p=>p.id===id)||{nome:id}).nome;
+
+function save(patch){
+  guardar();
+  if(remote)remote.save(patch);
+}
+function guardar(){try{localStorage.setItem('mala',JSON.stringify(S))}catch(e){}}
+
+function render(){
+  if(tab!=='todos'&&tab!=='compras'&&!PERFIS.some(p=>p.id===tab))tab='todos';
+  $('vazio').hidden=ITENS.length>0;
+  $('dn').textContent=S.dias;
+  $('ctxs').innerHTML=CTX.map(([k,n])=>`<button class="ctx" data-k="${k}" aria-pressed="${!!S.ctx[k]}">${n}</button>`).join('');
+  const A=ativos(),n=A.length||1,sep=A.filter(i=>S.m[i.id]===1).length,ok=A.filter(i=>S.m[i.id]===2).length;
+  $('pb').style.width=(ok/n*100)+'%';$('pa').style.width=(sep/n*100)+'%';
+  $('pt').textContent=`${ok} pronto${ok===1?'':'s'} · ${sep} separado${sep===1?'':'s'} · ${A.length} itens`;
+  const h=78*ok/n;$('pct').textContent=Math.round(ok/n*100)+'%';
+  $('fill').setAttribute('height',h);$('fill').setAttribute('y',96-h);
+  const nC=A.filter(i=>S.c[i.id]).length;
+  $('tabs').innerHTML=[['todos','Todos'],...PERFIS.map(p=>[p.id,p.nome]),['compras','Compras']].map(([k,t])=>{
+    const its=k==='todos'?A:k==='compras'?null:A.filter(i=>i.p===k);
+    const sm=its?`${its.filter(i=>S.m[i.id]===2).length}/${its.length}`:nC;
+    return `<button class="tab" role="tab" data-t="${k}" aria-selected="${tab===k}">${t}<small>${sm}</small></button>`}).join('');
+  if(tab==='compras')return renderShop(A);
+  const its=tab==='todos'?A:A.filter(i=>i.p===tab);
+  const groups=[];
+  for(const it of its){const g=(tab==='todos'?nomeP(it.p)+' · ':'')+it.cat;let G=groups.find(x=>x.g===g);if(!G)groups.push(G={g,a:[]});G.a.push(it)}
+  $('list').innerHTML=groups.map(G=>`<h2>${esc(G.g)}</h2>`+G.a.map(row).join('')).join('')||'<p class="empty">Nenhum item com os filtros atuais.</p>';
+}
+function row(it){
+  const s=S.m[it.id]||0,task=it.regra==='tarefa',q=qtd(it),man=typeof S.o?.[it.id]==='number';
+  const sub=[it.nota,man?'quantidade ajustada':REGRA_TXT[it.regra]].filter(Boolean).join(' · ');
+  const lbl=task?(s===2?'✓ Feito':'A fazer'):['Pendente','Separado','✓ Na mala'][s];
+  const qb=task?'<span></span>':`<button class="qty ${q===1&&!man?'one':''}" data-q="${it.id}" aria-label="Ajustar quantidade">${q}×</button>`;
+  const edr=ed===it.id&&!task?`<div class="edit"><button class="btn" data-o="-1">−</button><b>${q}</b><button class="btn" data-o="1">+</button>${man?'<button class="btn" data-o="0">Voltar ao automático ('+auto(it)+')</button>':''}</div>`:'';
+  return `<div class="row ${s===2?'done':''}"><div class="nm">${esc(it.nome)}${sub?`<small>${esc(sub)}</small>`:''}</div>${qb}<button class="st" data-i="${it.id}" data-s="${s}">${lbl}</button>${edr}${task?'':`<button class="buy" data-b="${it.id}" aria-pressed="${!!S.c[it.id]}">${S.c[it.id]?'● Falta comprar':'+ Falta comprar'}</button>`}</div>`;
+}
+function renderShop(A){
+  const its=A.filter(i=>S.c[i.id]);
+  $('list').innerHTML=its.length?'<div class="shop"><h2>Lista de compras</h2>'+its.map(it=>`<label class="row"><input type="checkbox" data-b="${it.id}" checked><div class="nm">${esc(it.nome)}<small>${esc(nomeP(it.p))} · ${esc(it.cat)}</small></div><div class="qty">${qtd(it)}×</div></label>`).join('')+'</div><p class="note">Desmarque quando comprar.</p>':'<p class="empty">Nada para comprar. Marque "Falta comprar" em qualquer item da lista.</p>';
+}
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button,input');if(!t)return;
+  if(t.id==='dm'||t.id==='dp'){S.dias=Math.min(60,Math.max(1,S.dias+(t.id==='dp'?1:-1)));save({dias:S.dias})}
+  else if(t.dataset.k){const k=t.dataset.k;S.ctx[k]=!S.ctx[k];save({ctx:{[k]:S.ctx[k]}})}
+  else if(t.dataset.t){tab=t.dataset.t;ed=null;try{localStorage.setItem('mala-tab',tab)}catch(e){}}
+  else if(t.dataset.q){ed=ed===t.dataset.q?null:t.dataset.q}
+  else if(t.dataset.o!==undefined){const it=ITENS.find(i=>i.id===ed);if(!it)return;S.o=S.o||{};const d=+t.dataset.o;
+    S.o[ed]=d===0?null:Math.max(0,qtd(it)+d);save({o:{[ed]:S.o[ed]}})}
+  else if(t.dataset.i){const k=t.dataset.i,it=ITENS.find(i=>i.id===k);S.m[k]=it&&it.regra==='tarefa'?((S.m[k]===2)?0:2):((S.m[k]||0)+1)%3;save({m:{[k]:S.m[k]}})}
+  else if(t.dataset.b){const k=t.dataset.b;S.c[k]=!S.c[k];save({c:{[k]:S.c[k]}})}
+  else if(t.id==='rz'){$('rzc').hidden=false;t.hidden=true;return}
+  else if(t.id==='rzn'){$('rzc').hidden=true;$('rz').hidden=false;return}
+  else if(t.id==='rzy'){S.m={};S.c={};$('rzc').hidden=true;$('rz').hidden=false;guardar();if(remote)remote.reset({dias:S.dias,ctx:S.ctx,o:S.o||{},m:{},c:{}})}
+  else return;
+  render();
+});
+try{const t=localStorage.getItem('mala-tab');if(t)tab=t}catch(e){}
+render();
+
+
+
+// ===== Nuvem protegida (Firebase: login + Firestore) =====
+const FB='https://www.gstatic.com/firebasejs/10.12.2/';
+const status=t=>{$('sync').textContent=t};
+let F=null,A=null,auth=null,refListas=null,subs=[];
+
+function painel(){
+  const p=$('fam'),u=auth?.currentUser;
+  const imp=`<label class="btn" style="display:inline-flex;align-items:center">Importar listas (.json)<input type="file" id="fimp" accept=".json,application/json" hidden></label>`;
+  let h='';
+  if(!firebaseConfig)h=`<p class="note">A nuvem ainda não foi configurada. Tudo fica salvo só neste aparelho.</p>`;
+  else if(u)h=`<p class="note">Conectado como <b id="femail"></b>.</p><div class="foot" style="margin-top:8px"><button class="btn" id="fsair">Sair</button></div>`;
+  h+=`<div class="foot" style="margin-top:8px">${ITENS.length?'<button class="btn" id="fedit">Editar listas</button>':''}${imp}</div>`;
+  p.innerHTML=h;
+  if(u)$('femail').textContent=u.email||'';
+}
+
+// --- Editor de listas ---
+function abrirEditor(){
+  const P=LISTAS?.perfis||[];
+  $('editor').hidden=false;
+  $('epf').innerHTML=P.map((p,i)=>`<option value="${i}">${esc(p.nome)}</option>`).join('');
+  carregarEditor();
+  $('editor').scrollIntoView({behavior:'smooth'});
+}
+function carregarEditor(){const p=LISTAS.perfis[+$('epf').value];$('enome').value=p.nome;$('etxt').value=p.txt;$('emsg').textContent=''}
+async function salvarListas(L){
+  montar(L);guardarListas();render();painel();
+  if(refListas){try{await F.setDoc(refListas,L)}catch(e){status('Não foi possível salvar as listas agora');return false}}
+  return true;
+}
+document.addEventListener('change',async e=>{
+  if(e.target.id==='epf')carregarEditor();
+  if(e.target.id==='fimp'){
+    const f=e.target.files[0];if(!f)return;
+    try{const L=JSON.parse(await f.text());if(!Array.isArray(L.perfis)||!L.perfis.every(p=>p.id&&p.nome&&typeof p.txt==='string'))throw 0;
+      await salvarListas(L);status(refListas?'Listas importadas e salvas na nuvem':'Listas importadas neste aparelho')}
+    catch(err){status('Arquivo de listas inválido')}
+    e.target.value='';
+  }
+});
+document.addEventListener('click',async e=>{
+  const t=e.target.closest('button');if(!t)return;
+  if(t.id==='fedit')abrirEditor();
+  else if(t.id==='efechar')$('editor').hidden=true;
+  else if(t.id==='esalvar'){
+    const L=structuredClone(LISTAS),i=+$('epf').value;
+    L.perfis[i].nome=$('enome').value.trim()||L.perfis[i].nome;L.perfis[i].txt=$('etxt').value;
+    $('emsg').textContent=(await salvarListas(L))?'Salvo ✓':'Não foi possível salvar';
+    const sel=$('epf');sel.options[i].textContent=L.perfis[i].nome;
+  }
+  else if(t.id==='fsair'){await A.signOut(auth);subs.forEach(u=>u());subs=[];location.reload()}
+});
+
+// --- Login ---
+$('login').addEventListener('submit',async e=>{
+  e.preventDefault();$('lerro').textContent='';$('lbtn').disabled=true;
+  try{await A.signInWithEmailAndPassword(auth,$('lemail').value.trim(),$('lsenha').value);$('login').hidden=true;ouvir()}
+  catch(err){$('lerro').textContent=/network/.test(err.code)?'Sem internet. Tente de novo quando conectar.':'E-mail ou senha incorretos.'}
+  $('lbtn').disabled=false;
+});
+
+function ouvir(){
+  painel();
+  const db=F.getFirestore();
+  refListas=F.doc(db,'familia','listas');
+  const refEstado=F.doc(db,'familia','estado');
+  const erro=()=>status('Não foi possível salvar agora');
+  remote={save:p=>F.setDoc(refEstado,p,{merge:true}).catch(erro),reset:full=>F.setDoc(refEstado,full).catch(erro)};
+  const negado=err=>status(err?.code==='permission-denied'?'Este e-mail não tem acesso à lista':'Nuvem indisponível agora');
+  subs.push(F.onSnapshot(refListas,{includeMetadataChanges:true},snap=>{
+    const d=snap.data();
+    if(d&&Array.isArray(d.perfis)){montar(d);guardarListas();render();painel()}
+    else if(!snap.metadata.fromCache&&LISTAS)F.setDoc(refListas,LISTAS).catch(erro);
+  },negado));
+  subs.push(F.onSnapshot(refEstado,{includeMetadataChanges:true},snap=>{
+    const d=snap.data();
+    if(d){S={dias:d.dias||5,ctx:d.ctx||{},m:d.m||{},c:d.c||{},o:d.o||{}};guardar();render()}
+    else if(!snap.metadata.fromCache)F.setDoc(refEstado,S).catch(erro);
+    status(snap.metadata.fromCache?(snap.metadata.hasPendingWrites?'Sem internet · as mudanças sobem quando voltar':'Sem internet · mostrando o que já estava salvo'):'Sincronizado com a família');
+  },negado));
+}
+
+async function conectar(){
+  painel();
+  if(!firebaseConfig){status('Salvo só neste aparelho');return}
+  status('Conectando…');
+  try{
+    const [{initializeApp},a,f]=await Promise.all([import(FB+'firebase-app.js'),import(FB+'firebase-auth.js'),import(FB+'firebase-firestore.js')]);
+    A=a;F=f;
+    const app=initializeApp(firebaseConfig);
+    F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})});
+    auth=A.getAuth(app);
+    await auth.authStateReady();
+    if(auth.currentUser)ouvir();
+    else{$('login').hidden=false;status('Entre com seu e-mail para ver a lista');painel()}
+  }catch(e){status(navigator.onLine?'Nuvem indisponível agora':'Sem internet · salvo neste aparelho')}
+}
+conectar();
+
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
