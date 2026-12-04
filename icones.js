@@ -26,6 +26,7 @@ const CAT=[
 // Itens que vão para outro grupo, qualquer que seja a categoria escrita
 const MOVE=[
   [/^(tenis|sapat|sandal|havaian|mocassim|bota|rasteira|chapeu|bone|oculos de sol|oculos escuros|cinto|bolsa|mochila|brinco|biju|lacos)/,['roupas'],'calcados'],
+  [/fralda|mamadeira|chupeta|babador/,['roupas','higiene'],'bebe'],
   [/celular|carregador|tablet|notebook|camera|maquina fotografica|smartwatch|adaptador|power bank|pau de selfie|monopod/,['objetos'],'eletr'],
 ];
 export function grupoDe(cat,nome){

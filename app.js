@@ -15,7 +15,12 @@ try{montar(JSON.parse(localStorage.getItem('mala-listas')||'null'))}catch(e){}
 function guardarListas(){try{localStorage.setItem('mala-listas',JSON.stringify(LISTAS))}catch(e){}}
 const CTX=[['praia','Praia / piscina'],['frio','Frio'],['aviao','Avião'],['carro','Carro'],['intl','Internacional'],['lavar','Tem máquina de lavar']];
 const REGRA={dia:d=>d,dobro:d=>d*2,margem:d=>Math.ceil(d*1.5),limite:d=>Math.min(3,Math.max(1,Math.ceil(d/2))),fralda:d=>d*8,fixo:()=>1,tarefa:()=>0};
-const REGRA_TXT={dia:'1 por dia',dobro:'2 por dia',margem:'1,5 por dia',limite:'1 a cada 2 dias, máx. 3',fralda:'8 por dia'};
+const POR_DIA={dia:1,dobro:2,margem:1.5,fralda:8};
+// Regra "xN" = N por dia (ex.: x6, x2.5). Criada quando você ajusta o "por dia" de um item.
+const porDia=r=>POR_DIA[r]??(/^x\d+(\.\d+)?$/.test(r)?+r.slice(1):null);
+const fmtN=n=>String(n).replace('.',',');
+const REGRA_TXT={limite:'1 a cada 2 dias, máx. 3'};
+const regraTxt=r=>{const pd=porDia(r);return pd!=null?fmtN(pd)+' por dia':REGRA_TXT[r]};
 const ROUPA=new Set(['dia','dobro','margem','limite']);
 
 let S={dias:5,ctx:{},m:{},c:{},o:{}};
@@ -27,7 +32,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 try{const l=JSON.parse(localStorage.getItem('mala')||'null');if(l)S=Object.assign(S,l)}catch(e){}
 
-const auto=it=>{const f=REGRA[it.regra];let q=f?f(S.dias):(+it.regra||1);if(S.ctx.lavar&&ROUPA.has(it.regra))q=Math.max(1,Math.ceil(q/2));return q};
+const auto=it=>{const pd=porDia(it.regra),f=REGRA[it.regra];let q=pd!=null?Math.ceil(S.dias*pd-1e-9):f?f(S.dias):(+it.regra||1);if(S.ctx.lavar&&(ROUPA.has(it.regra)||(/^x/.test(it.regra)&&it.g==='roupas')))q=Math.max(1,Math.ceil(q/2));return q};
 const qtd=it=>{const o=S.o&&S.o[it.id];return typeof o==='number'?o:auto(it)};
 const ativos=()=>ITENS.filter(it=>!it.ctx||S.ctx[it.ctx]);
 const nomeP=id=>(PERFIS.find(p=>p.id===id)||{nome:id}).nome;
@@ -64,11 +69,19 @@ function render(){
 }
 function row(it){
   const s=S.m[it.id]||0,task=it.regra==='tarefa',q=qtd(it),man=typeof S.o?.[it.id]==='number';
-  const sub=[it.nota,man?'quantidade ajustada':REGRA_TXT[it.regra]].filter(Boolean).join(' · ');
+  const sub=[it.nota,man?'quantidade ajustada':regraTxt(it.regra)].filter(Boolean).join(' · ');
   const lbl=task?(s===2?'✓ Feito':'A fazer'):['Pendente','Separado','✓ Na mala'][s];
   const qb=task?'<span></span>':`<button class="qty ${q===1&&!man?'one':''}" data-q="${it.id}" aria-label="Ajustar quantidade">${q}×</button>`;
   const del=delC===it.id?'<button class="btn warn" data-del="1">Confirmar exclusão</button><button class="btn" data-del="0">Cancelar</button>':'<button class="btn warn" data-del="?">🗑 Excluir item</button>';
-  const edr=ed===it.id?`<div class="edit">${task?'':`<button class="btn" data-o="-1">−</button><b>${q}</b><button class="btn" data-o="1">+</button>${man?'<button class="btn" data-o="0">Automático ('+auto(it)+')</button>':''}`}${del}</div>`:'';
+  let edr='';
+  if(ed===it.id){
+    const pd=porDia(it.regra),cur=REGRAS_OP.some(([v])=>v===it.regra)?it.regra:'custom';
+    const sel=`<select class="rg" data-regra aria-label="Regra de quantidade">${REGRAS_OP.map(([v,t])=>`<option value="${v}"${v===cur?' selected':''}>${t}</option>`).join('')}${cur==='custom'?`<option value="${esc(it.regra)}" selected>${fmtN(pd)} por dia (ajustado)</option>`:''}</select>`;
+    edr=`<div class="edit">`
+      +(pd!=null?`<div class="el"><span>Por dia</span><button class="btn" data-pd="-1" aria-label="Menos por dia">−</button><b>${fmtN(pd)}</b><button class="btn" data-pd="1" aria-label="Mais por dia">+</button></div>`:'')
+      +(task?'':`<div class="el"><span>Total da viagem</span><button class="btn" data-o="-1" aria-label="Menos">−</button><b>${q}</b><button class="btn" data-o="1" aria-label="Mais">+</button>${man?'<button class="btn" data-o="0">Automático ('+auto(it)+')</button>':''}</div>`)
+      +`<div class="el"><span>Regra</span>${sel}</div>${del}</div>`;
+  }
   const quem=tab==='todos'?`<span class="pp" style="--pc:${corP(it.p)}">${esc(nomeP(it.p))}</span>`:'';
   return `<div class="row ${s===2?'done':''}"><span class="ico" aria-hidden="true">${it.ico}</span><div class="nm" data-q="${it.id}" role="button" tabindex="0">${esc(it.nome)}${quem||sub?`<small>${quem}${esc(sub)}</small>`:''}</div>${qb}<button class="st" data-i="${it.id}" data-s="${s}">${lbl}</button>${edr}${task?'':`<button class="buy" data-b="${it.id}" aria-pressed="${!!S.c[it.id]}">${S.c[it.id]?'● Falta comprar':'+ Falta comprar'}</button>`}</div>`;
 }
@@ -90,6 +103,14 @@ function adicionar(gid,pid,nome,regra,ctx){
   if(fim>=0)lines.splice(fim+1,0,linha);
   else lines.push('','# '+GRUPOS.find(g=>g.id===gid).nome,linha);
   pf.txt=lines.join('\n')+'\n';
+  salvarListas(L);
+}
+function alterarRegra(it,regra){
+  const L=structuredClone(LISTAS),pf=L.perfis[it.pi];if(!pf)return;
+  const lines=String(pf.txt).split('\n');if(lines[it.li]===undefined)return;
+  const f=lines[it.li].split('|');while(f.length<2)f.push('');f[1]=regra==='fixo'?'':regra;
+  lines[it.li]=f.join('|').replace(/\|+\s*$/,'');pf.txt=lines.join('\n');
+  if(S.o?.[it.id]!=null){S.o[it.id]=null;save({o:{[it.id]:null}})}
   salvarListas(L);
 }
 function excluir(it){
@@ -117,6 +138,9 @@ document.addEventListener('click',e=>{
   else if(t.dataset.t){tab=t.dataset.t;ed=null;try{localStorage.setItem('mala-tab',tab)}catch(e){}}
   else if(t.dataset.g){const k=t.dataset.g;fech[k]=!fech[k];try{localStorage.setItem('mala-fech',JSON.stringify(fech))}catch(e){}}
   else if(t.dataset.add!==undefined){addG=t.dataset.add||null;render();if(addG)$('an')?.focus();return}
+  else if(t.dataset.pd){const it=ITENS.find(i=>i.id===ed);if(!it)return;const pd=porDia(it.regra);if(pd==null)return;
+    const st=(pd+(+t.dataset.pd>0?0:-0.001))<3?0.5:1;let n=Math.round((pd+(+t.dataset.pd)*st)*2)/2;if(n<0.5)n=0.5;
+    alterarRegra(it,n===1?'dia':n===2?'dobro':n===1.5?'margem':'x'+n);return}
   else if(t.dataset.del!==undefined){const it=ITENS.find(i=>i.id===ed);if(!it)return;
     if(t.dataset.del==='?')delC=ed;else if(t.dataset.del==='0')delC=null;else{delC=null;ed=null;excluir(it)}}
   else if(t.dataset.q){ed=ed===t.dataset.q?null:t.dataset.q;delC=null}
@@ -187,6 +211,7 @@ async function salvarListas(L){
   return true;
 }
 document.addEventListener('change',async e=>{
+  if(e.target.matches('select[data-regra]')){const it=ITENS.find(i=>i.id===ed);if(it)alterarRegra(it,e.target.value);return}
   if(e.target.id==='epf')carregarEditor();
   if(e.target.id==='ffoto'){
     const f=e.target.files[0];e.target.value='';if(!f)return;
