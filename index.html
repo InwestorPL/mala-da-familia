@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Mala da Família</title>
+<title>Mala de Viagem P&amp;F</title>
 <meta name="description" content="Lista de mala da família com quantidades pelos dias de viagem.">
 <meta name="theme-color" content="#0b3d91">
 <link rel="manifest" href="manifest.webmanifest">
@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Mala">
+<meta name="apple-mobile-web-app-title" content="Mala P&amp;F">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -108,9 +108,16 @@ main{padding-bottom:calc(40px + env(safe-area-inset-bottom,0px))}
 .addf{display:grid;gap:8px;margin:8px 0;padding:12px;border-radius:12px;background:var(--bg)}
 .addf input,.addf select{font:16px Inter,sans-serif;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px;width:100%}
 .edit .warn{margin-left:auto}
+#hero{position:relative;height:calc(env(safe-area-inset-top,0px) + clamp(300px,85vw,480px));background:var(--sea);overflow:hidden}
+#hero img{width:100%;height:100%;object-fit:cover;object-position:50% 15%;display:block}
+#hero::after{content:"";position:absolute;inset:auto 0 0 0;height:35%;background:linear-gradient(to bottom,transparent,var(--sea))}
+.com-foto header{margin-top:-64px;position:relative;z-index:1;padding-top:16px;background:linear-gradient(to bottom,transparent 0,var(--sea) 64px)}
+.com-foto h1{text-shadow:0 2px 12px rgba(0,0,0,.35)}
+.com-foto .bag{width:72px;height:80px}
 </style>
 </head>
 <body>
+<div id="hero" hidden><img id="foto" alt="Foto da família"></div>
 <header class="gut"><div class="wrap">
   <div class="top">
     <svg class="bag" viewBox="0 0 96 104" aria-hidden="true">
@@ -125,7 +132,7 @@ main{padding-bottom:calc(40px + env(safe-area-inset-bottom,0px))}
       <text id="pct" x="48" y="64" text-anchor="middle" font-family="Sora" font-weight="800" font-size="18" fill="#ffffff">0%</text>
     </svg>
     <div>
-      <h1>Mala da Família</h1>
+      <h1>Mala de Viagem P&amp;F</h1>
       <div class="sync" id="sync">Conectando…</div>
     </div>
   </div>

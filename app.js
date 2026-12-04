@@ -138,7 +138,27 @@ render();
 // ===== Nuvem protegida (Firebase: login + Firestore) =====
 const FB='https://www.gstatic.com/firebasejs/10.12.2/';
 const status=t=>{$('sync').textContent=t};
-let F=null,A=null,auth=null,refListas=null,subs=[];
+let F=null,A=null,auth=null,refListas=null,refFoto=null,subs=[];
+
+// --- Foto da família (guardada na nuvem protegida, nunca no código público) ---
+let fotoAtual=null;
+try{fotoAtual=localStorage.getItem('mala-foto')}catch(e){}
+function mostrarFoto(){
+  const ok=typeof fotoAtual==='string'&&fotoAtual.startsWith('data:image/');
+  $('hero').hidden=!ok;document.body.classList.toggle('com-foto',ok);
+  if(ok)$('foto').src=fotoAtual;else $('foto').removeAttribute('src');
+}
+function guardarFoto(){try{fotoAtual?localStorage.setItem('mala-foto',fotoAtual):localStorage.removeItem('mala-foto')}catch(e){}}
+async function reduzir(file){
+  const img=await createImageBitmap(file);
+  for(const [max,q] of [[1100,.8],[900,.72],[700,.65]]){
+    const k=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');
+    c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    const d=c.toDataURL('image/jpeg',q);if(d.length<700000)return d;
+  }
+  throw new Error('grande');
+}
+mostrarFoto();
 
 function painel(){
   const p=$('fam'),u=auth?.currentUser;
@@ -146,7 +166,8 @@ function painel(){
   let h='';
   if(!firebaseConfig)h=`<p class="note">A nuvem ainda não foi configurada. Tudo fica salvo só neste aparelho.</p>`;
   else if(u)h=`<p class="note">Conectado como <b id="femail"></b>.</p><div class="foot" style="margin-top:8px"><button class="btn" id="fsair">Sair</button></div>`;
-  h+=`<div class="foot" style="margin-top:8px">${ITENS.length?'<button class="btn" id="fedit">Editar listas</button>':''}${imp}</div>`;
+  const foto=`<label class="btn" style="display:inline-flex;align-items:center">${fotoAtual?'Trocar foto da família':'Adicionar foto da família'}<input type="file" id="ffoto" accept="image/*" hidden></label>${fotoAtual?'<button class="btn" id="fsemfoto">Remover foto</button>':''}`;
+  h+=`<div class="foot" style="margin-top:8px">${ITENS.length?'<button class="btn" id="fedit">Editar listas</button>':''}${foto}${imp}</div>`;
   p.innerHTML=h;
   if(u)$('femail').textContent=u.email||'';
 }
@@ -167,6 +188,12 @@ async function salvarListas(L){
 }
 document.addEventListener('change',async e=>{
   if(e.target.id==='epf')carregarEditor();
+  if(e.target.id==='ffoto'){
+    const f=e.target.files[0];e.target.value='';if(!f)return;
+    try{fotoAtual=await reduzir(f);guardarFoto();mostrarFoto();painel();
+      if(refFoto){await F.setDoc(refFoto,{img:fotoAtual});status('Foto salva na nuvem')}else status('Foto salva neste aparelho')}
+    catch(err){status(err?.message==='grande'?'Foto grande demais, tente outra':'Não foi possível salvar a foto')}
+  }
   if(e.target.id==='fimp'){
     const f=e.target.files[0];if(!f)return;
     try{const L=JSON.parse(await f.text());if(!Array.isArray(L.perfis)||!L.perfis.every(p=>p.id&&p.nome&&typeof p.txt==='string'))throw 0;
@@ -185,7 +212,8 @@ document.addEventListener('click',async e=>{
     $('emsg').textContent=(await salvarListas(L))?'Salvo ✓':'Não foi possível salvar';
     const sel=$('epf');sel.options[i].textContent=L.perfis[i].nome;
   }
-  else if(t.id==='fsair'){await A.signOut(auth);subs.forEach(u=>u());subs=[];location.reload()}
+  else if(t.id==='fsemfoto'){fotoAtual=null;guardarFoto();mostrarFoto();painel();if(refFoto)F.setDoc(refFoto,{img:null}).catch(()=>{})}
+  else if(t.id==='fsair'){await A.signOut(auth);fotoAtual=null;guardarFoto();subs.forEach(u=>u());subs=[];location.reload()}
 });
 
 // --- Login ---
@@ -200,6 +228,8 @@ function ouvir(){
   painel();
   const db=F.getFirestore();
   refListas=F.doc(db,'familia','listas');
+  refFoto=F.doc(db,'familia','foto');
+  subs.push(F.onSnapshot(refFoto,snap=>{const d=snap.data();if(d&&(d.img===null||typeof d.img==='string')){fotoAtual=d.img;guardarFoto();mostrarFoto();painel()}},()=>{}));
   const refEstado=F.doc(db,'familia','estado');
   const erro=()=>status('Não foi possível salvar agora');
   remote={save:p=>F.setDoc(refEstado,p,{merge:true}).catch(erro),reset:full=>F.setDoc(refEstado,full).catch(erro)};

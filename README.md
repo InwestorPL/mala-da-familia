@@ -1,4 +1,4 @@
-# Mala da Família
+# Mala de Viagem P&F
 
 App de lista de mala da família, feito como PWA: instala no celular, abre em tela cheia, funciona sem internet e sincroniza entre os celulares pelo Firebase.
 
