@@ -23,8 +23,8 @@ const REGRA_TXT={limite:'1 a cada 2 dias, máx. 3'};
 const regraTxt=r=>{const pd=porDia(r);return pd!=null?fmtN(pd)+' por dia':REGRA_TXT[r]};
 const ROUPA=new Set(['dia','dobro','margem','limite']);
 
-let S={dias:5,ctx:{},m:{},c:{},o:{}};
-let tab='todos',ed=null,remote=null,fech={},addG=null,delC=null;
+let S={dias:5,ctx:{},m:{},c:{},o:{},na:{}};
+let tab='todos',ed=null,remote=null,fech={},addG=null,delC=null,renC=null;
 try{fech=JSON.parse(localStorage.getItem('mala-fech')||'{}')}catch(e){}
 const CORES=['#2f8cff','#d6336c','#f08c00','#7a5cff','#868e96','#0ca678'];
 const corP=id=>CORES[Math.max(0,PERFIS.findIndex(p=>p.id===id))%CORES.length];
@@ -34,7 +34,8 @@ try{const l=JSON.parse(localStorage.getItem('mala')||'null');if(l)S=Object.assig
 
 const auto=it=>{const pd=porDia(it.regra),f=REGRA[it.regra];let q=pd!=null?Math.ceil(S.dias*pd-1e-9):f?f(S.dias):(+it.regra||1);if(S.ctx.lavar&&(ROUPA.has(it.regra)||(/^x/.test(it.regra)&&it.g==='roupas')))q=Math.max(1,Math.ceil(q/2));return q};
 const qtd=it=>{const o=S.o&&S.o[it.id];return typeof o==='number'?o:auto(it)};
-const ativos=()=>ITENS.filter(it=>!it.ctx||S.ctx[it.ctx]);
+const visiveis=()=>ITENS.filter(it=>!it.ctx||S.ctx[it.ctx]);
+const ativos=()=>visiveis().filter(it=>!S.na?.[it.id]);
 const nomeP=id=>(PERFIS.find(p=>p.id===id)||{nome:id}).nome;
 
 function save(patch){
@@ -59,15 +60,17 @@ function render(){
     const sm=its?`${its.filter(i=>S.m[i.id]===2).length}/${its.length}`:nC;
     return `<button class="tab" role="tab" data-t="${k}" aria-selected="${tab===k}">${t}<small>${sm}</small></button>`}).join('');
   if(tab==='compras')return renderShop(A);
-  const its=tab==='todos'?A:A.filter(i=>i.p===tab);
+  const V=visiveis(),its=tab==='todos'?V:V.filter(i=>i.p===tab);
   const html=GRUPOS.map(G=>{
-    const a=its.filter(i=>i.g===G.id);if(!a.length)return '';
+    const todos=its.filter(i=>i.g===G.id);if(!todos.length)return '';
+    const a=todos.filter(i=>!S.na?.[i.id]),na=todos.filter(i=>S.na?.[i.id]);
     const ok=a.filter(i=>S.m[i.id]===2).length,k=tab+':'+G.id,f=!!fech[k];
-    return `<section class="grp${f?' fechado':''}" style="--gc:${G.cor}"><button class="gh" data-g="${k}" aria-expanded="${!f}"><span class="gi">${G.ico}</span><span class="gn">${G.nome}</span><span class="gc">${ok}/${a.length}</span><span class="gb"><i style="width:${ok/a.length*100}%"></i></span><span class="chev">›</span></button>${f?'':a.map(row).join('')+addForm(G)}</section>`;
+    return `<section class="grp${f?' fechado':''}" style="--gc:${G.cor}"><button class="gh" data-g="${k}" aria-expanded="${!f}"><span class="gi">${G.ico}</span><span class="gn">${G.nome}</span><span class="gc">${ok}/${a.length}</span><span class="gb"><i style="width:${a.length?ok/a.length*100:100}%"></i></span><span class="chev">›</span></button>${f?'':a.map(row).join('')+(na.length?`<p class="nah">Não se aplica nesta viagem (${na.length})</p>`+na.map(row).join(''):'')+addForm(G)}</section>`;
   }).join('');
   $('list').innerHTML=html||'<p class="empty">Nenhum item com os filtros atuais.</p>';
 }
 function row(it){
+  const naI=!!S.na?.[it.id];
   const s=S.m[it.id]||0,task=it.regra==='tarefa',q=qtd(it),man=typeof S.o?.[it.id]==='number';
   const sub=[it.nota,man?'quantidade ajustada':regraTxt(it.regra)].filter(Boolean).join(' · ');
   const lbl=task?(s===2?'✓ Feito':'A fazer'):['Pendente','Separado','✓ Na mala'][s];
@@ -77,13 +80,15 @@ function row(it){
   if(ed===it.id){
     const pd=porDia(it.regra),cur=REGRAS_OP.some(([v])=>v===it.regra)?it.regra:'custom';
     const sel=`<select class="rg" data-regra aria-label="Regra de quantidade">${REGRAS_OP.map(([v,t])=>`<option value="${v}"${v===cur?' selected':''}>${t}</option>`).join('')}${cur==='custom'?`<option value="${esc(it.regra)}" selected>${fmtN(pd)} por dia (ajustado)</option>`:''}</select>`;
-    edr=`<div class="edit">`
+    const ren=renC===it.id?`<div class="el"><input class="rn" id="rnome" value="${esc(it.nome)}" aria-label="Novo nome"><button class="btn" data-ren="1">Salvar</button><button class="btn" data-ren="0">Cancelar</button></div>`:'';
+    edr=`<div class="edit">${ren}<div class="el">${renC===it.id?'':'<button class="btn" data-ren="?">✏️ Renomear</button>'}<button class="btn" data-na="1">${naI?'↩ Voltar a usar nesta viagem':'🚫 Não se aplica nesta viagem'}</button></div>`
       +(pd!=null?`<div class="el"><span>Por dia</span><button class="btn" data-pd="-1" aria-label="Menos por dia">−</button><b>${fmtN(pd)}</b><button class="btn" data-pd="1" aria-label="Mais por dia">+</button></div>`:'')
       +(task?'':`<div class="el"><span>Total da viagem</span><button class="btn" data-o="-1" aria-label="Menos">−</button><b>${q}</b><button class="btn" data-o="1" aria-label="Mais">+</button>${man?'<button class="btn" data-o="0">Automático ('+auto(it)+')</button>':''}</div>`)
       +`<div class="el"><span>Regra</span>${sel}</div>${del}</div>`;
   }
   const quem=tab==='todos'?`<span class="pp" style="--pc:${corP(it.p)}">${esc(nomeP(it.p))}</span>`:'';
-  return `<div class="row ${s===2?'done':''}"><span class="ico" aria-hidden="true">${it.ico}</span><div class="nm" data-q="${it.id}" role="button" tabindex="0">${esc(it.nome)}${quem||sub?`<small>${quem}${esc(sub)}</small>`:''}</div>${qb}<button class="st" data-i="${it.id}" data-s="${s}">${lbl}</button>${edr}${task?'':`<button class="buy" data-b="${it.id}" aria-pressed="${!!S.c[it.id]}">${S.c[it.id]?'● Falta comprar':'+ Falta comprar'}</button>`}</div>`;
+  if(naI&&ed!==it.id)return `<div class="row na"><span class="ico" aria-hidden="true">${it.ico}</span><div class="nm" data-q="${it.id}" role="button" tabindex="0">${esc(it.nome)}<small>${quem}não se aplica nesta viagem</small></div><span></span><button class="st" data-na-row="${it.id}">↩ Usar</button></div>`;
+  return `<div class="row ${s===2?'done':''}${naI?' na':''}"><span class="ico" aria-hidden="true">${it.ico}</span><div class="nm" data-q="${it.id}" role="button" tabindex="0">${esc(it.nome)}${quem||sub?`<small>${quem}${esc(sub)}</small>`:''}</div>${qb}<button class="st" data-i="${it.id}" data-s="${s}">${lbl}</button>${edr}${task?'':`<button class="buy" data-b="${it.id}" aria-pressed="${!!S.c[it.id]}">${S.c[it.id]?'● Falta comprar':'+ Falta comprar'}</button>`}</div>`;
 }
 const REGRAS_OP=[['fixo','1 unidade'],['dia','1 por dia'],['dobro','2 por dia'],['margem','1,5 por dia'],['limite','1 a cada 2 dias (máx. 3)'],['fralda','8 por dia'],['tarefa','Tarefa (sem quantidade)']];
 const CTX_OP=[['','Sempre'],['praia','Só praia / piscina'],['frio','Só frio'],['aviao','Só avião'],['carro','Só carro'],['intl','Só internacional']];
@@ -113,6 +118,18 @@ function alterarRegra(it,regra){
   if(S.o?.[it.id]!=null){S.o[it.id]=null;save({o:{[it.id]:null}})}
   salvarListas(L);
 }
+function renomear(it,novo){
+  const L=structuredClone(LISTAS),pf=L.perfis[it.pi];if(!pf)return;
+  const lines=String(pf.txt).split('\n');if(lines[it.li]===undefined)return;
+  const f=lines[it.li].split('|');f[0]=novo;lines[it.li]=f.join('|');pf.txt=lines.join('\n');
+  const velho=it.id,pi=it.pi,li=it.li;
+  salvarListas(L);
+  const n=ITENS.find(i=>i.pi===pi&&i.li===li);if(!n||n.id===velho)return;
+  const patch={};
+  for(const k of ['m','c','o','na']){S[k]=S[k]||{};if(S[k][velho]!=null){S[k][n.id]=S[k][velho];S[k][velho]=null;patch[k]={[n.id]:S[k][n.id],[velho]:null}}}
+  if(Object.keys(patch).length)save(patch);
+  ed=n.id;
+}
 function excluir(it){
   const L=structuredClone(LISTAS),pf=L.perfis[it.pi];if(!pf)return;
   const lines=String(pf.txt).split('\n');if(lines[it.li]===undefined)return;lines.splice(it.li,1);pf.txt=lines.join('\n');
@@ -141,16 +158,21 @@ document.addEventListener('click',e=>{
   else if(t.dataset.pd){const it=ITENS.find(i=>i.id===ed);if(!it)return;const pd=porDia(it.regra);if(pd==null)return;
     const st=(pd+(+t.dataset.pd>0?0:-0.001))<3?0.5:1;let n=Math.round((pd+(+t.dataset.pd)*st)*2)/2;if(n<0.5)n=0.5;
     alterarRegra(it,n===1?'dia':n===2?'dobro':n===1.5?'margem':'x'+n);return}
+  else if(t.dataset.ren!==undefined){const it=ITENS.find(i=>i.id===ed);if(!it)return;
+    if(t.dataset.ren==='?'){renC=ed;render();$('rnome')?.select();return}
+    if(t.dataset.ren==='1'){const v=($('rnome')?.value||'').replace(/[|#]/g,' ').trim();if(v&&v!==it.nome)renomear(it,v)}
+    renC=null}
+  else if(t.dataset.na!==undefined||t.dataset.naRow){const k=t.dataset.naRow||ed;S.na=S.na||{};S.na[k]=S.na[k]?null:true;save({na:{[k]:S.na[k]}});if(S.na[k])ed=null}
   else if(t.dataset.del!==undefined){const it=ITENS.find(i=>i.id===ed);if(!it)return;
     if(t.dataset.del==='?')delC=ed;else if(t.dataset.del==='0')delC=null;else{delC=null;ed=null;excluir(it)}}
-  else if(t.dataset.q){ed=ed===t.dataset.q?null:t.dataset.q;delC=null}
+  else if(t.dataset.q){ed=ed===t.dataset.q?null:t.dataset.q;delC=null;renC=null}
   else if(t.dataset.o!==undefined){const it=ITENS.find(i=>i.id===ed);if(!it)return;S.o=S.o||{};const d=+t.dataset.o;
     S.o[ed]=d===0?null:Math.max(0,qtd(it)+d);save({o:{[ed]:S.o[ed]}})}
   else if(t.dataset.i){const k=t.dataset.i,it=ITENS.find(i=>i.id===k);S.m[k]=it&&it.regra==='tarefa'?((S.m[k]===2)?0:2):((S.m[k]||0)+1)%3;save({m:{[k]:S.m[k]}})}
   else if(t.dataset.b){const k=t.dataset.b;S.c[k]=!S.c[k];save({c:{[k]:S.c[k]}})}
   else if(t.id==='rz'){$('rzc').hidden=false;t.hidden=true;return}
   else if(t.id==='rzn'){$('rzc').hidden=true;$('rz').hidden=false;return}
-  else if(t.id==='rzy'){S.m={};S.c={};$('rzc').hidden=true;$('rz').hidden=false;guardar();if(remote)remote.reset({dias:S.dias,ctx:S.ctx,o:S.o||{},m:{},c:{}})}
+  else if(t.id==='rzy'){S.m={};S.c={};S.na={};$('rzc').hidden=true;$('rz').hidden=false;guardar();if(remote)remote.reset({dias:S.dias,ctx:S.ctx,o:S.o||{},m:{},c:{},na:{}})}
   else return;
   render();
 });
@@ -266,7 +288,7 @@ function ouvir(){
   },negado));
   subs.push(F.onSnapshot(refEstado,{includeMetadataChanges:true},snap=>{
     const d=snap.data();
-    if(d){S={dias:d.dias||5,ctx:d.ctx||{},m:d.m||{},c:d.c||{},o:d.o||{}};guardar();render()}
+    if(d){S={dias:d.dias||5,ctx:d.ctx||{},m:d.m||{},c:d.c||{},o:d.o||{},na:d.na||{}};guardar();render()}
     else if(!snap.metadata.fromCache)F.setDoc(refEstado,S).catch(erro);
     status(snap.metadata.fromCache?(snap.metadata.hasPendingWrites?'Sem internet · as mudanças sobem quando voltar':'Sem internet · mostrando o que já estava salvo'):'Sincronizado com a família');
   },negado));
