@@ -244,8 +244,44 @@ function painel(){
   else if(u)h=`<p class="note">Conectado como <b id="femail"></b>.</p><div class="foot" style="margin-top:8px"><button class="btn" id="fsair">Sair</button></div>`;
   const foto=`<label class="btn" style="display:inline-flex;align-items:center">${fotoAtual?'Trocar foto da família':'Adicionar foto da família'}<input type="file" id="ffoto" accept="image/*" hidden></label>${fotoAtual?'<button class="btn" id="fsemfoto">Remover foto</button>':''}`;
   h+=`<div class="foot" style="margin-top:8px">${ITENS.length?'<button class="btn" id="fedit">Editar listas</button>':''}${foto}${imp}</div>`;
+  if(ITENS.length)h+=`<h2>Exportar</h2><p class="note">Exporta a viagem atual, com os dias e filtros escolhidos acima, com quantidades, situação e observações.</p><div class="foot" style="margin-top:8px"><button class="btn" id="xcsv">📊 Planilha (Excel)</button><button class="btn" id="xtxt">💬 Texto para WhatsApp</button><button class="btn" id="xjson">💾 Backup das listas</button></div><p class="note" id="xmsg"></p>`;
   p.innerHTML=h;
   if(u)$('femail').textContent=u.email||'';
+}
+
+// --- Exportar ---
+const SIT=['Pendente','Separado','Na mala'];
+function linhasExport(){
+  const gi=it=>GRUPOS.findIndex(g=>g.id===it.g),pi=it=>PERFIS.findIndex(p=>p.id===it.p);
+  return visiveis().map((it,n)=>({it,n})).sort((a,b)=>pi(a.it)-pi(b.it)||gi(a.it)-gi(b.it)||a.n-b.n).map(({it})=>{const task=it.regra==='tarefa';return {
+    pessoa:nomeP(it.p),grupo:(GRUPOS.find(g=>g.id===it.g)||{}).nome||it.cat,item:it.nome,
+    qtd:task?'':qtd(it),regra:task?'tarefa':(regraTxt(it.regra)||'1 unidade'),
+    sit:S.na?.[it.id]?'Não se aplica':task?(S.m[it.id]===2?'Feito':'A fazer'):SIT[S.m[it.id]||0],
+    compra:S.c[it.id]?'Sim':'',obs:it.nota||''}});
+}
+function baixar(nome,tipo,conteudo){
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([conteudo],{type:tipo}));a.download=nome;
+  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);
+}
+const dataHoje=()=>new Date().toISOString().slice(0,10);
+function exportarCSV(){
+  const cel=v=>{v=String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const cab=['Pessoa','Grupo','Item','Quantidade','Regra','Situação','Falta comprar','Observações'];
+  const rows=linhasExport().map(r=>[r.pessoa,r.grupo,r.item,r.qtd,r.regra,r.sit,r.compra,r.obs].map(cel).join(';'));
+  baixar(`mala-${dataHoje()}.csv`,'text/csv;charset=utf-8','\ufeff'+[cab.join(';'),...rows].join('\r\n'));
+  return 'Planilha baixada. Ela abre no Excel ou no Google Planilhas.';
+}
+async function exportarTexto(){
+  const R=linhasExport().filter(r=>r.sit!=='Não se aplica');let t=`🧳 Mala de Viagem P&F, ${S.dias} dias\n`;
+  for(const p of PERFIS){const its=R.filter(r=>r.pessoa===p.nome);if(!its.length)continue;t+=`\n*${p.nome}*\n`;let g='';
+    for(const r of its){if(r.grupo!==g){g=r.grupo;t+=`_${g}_\n`}t+=`${r.sit==='Na mala'||r.sit==='Feito'?'✅':'⬜'} ${r.qtd?r.qtd+'× ':''}${r.item}${r.obs?' ('+r.obs+')':''}\n`}}
+  const comp=R.filter(r=>r.compra);if(comp.length)t+=`\n*Falta comprar*\n`+comp.map(r=>`🛒 ${r.qtd?r.qtd+'× ':''}${r.item} (${r.pessoa})`).join('\n')+'\n';
+  if(navigator.share){try{await navigator.share({title:'Mala de Viagem P&F',text:t});return 'Lista compartilhada.'}catch(e){if(e.name==='AbortError')return ''}}
+  try{await navigator.clipboard.writeText(t);return 'Texto copiado. É só colar no WhatsApp.'}catch(e){baixar(`mala-${dataHoje()}.txt`,'text/plain;charset=utf-8',t);return 'Texto baixado como arquivo.'}
+}
+function exportarJSON(){
+  baixar(`listas-backup-${dataHoje()}.json`,'application/json',JSON.stringify(LISTAS,null,1));
+  return 'Backup baixado. Dá para restaurar em "Importar listas". Guarde em lugar seguro: ele tem as listas da família.';
 }
 
 // --- Editor de listas ---
@@ -289,6 +325,7 @@ document.addEventListener('click',async e=>{
     $('emsg').textContent=(await salvarListas(L))?'Salvo ✓':'Não foi possível salvar';
     const sel=$('epf');sel.options[i].textContent=L.perfis[i].nome;
   }
+  else if(t.id==='xcsv'||t.id==='xtxt'||t.id==='xjson'){const m=t.id==='xcsv'?exportarCSV():t.id==='xjson'?exportarJSON():await exportarTexto();if(m!==undefined)$('xmsg').textContent=m}
   else if(t.id==='fsemfoto'){fotoAtual=null;guardarFoto();mostrarFoto();painel();if(refFoto)F.setDoc(refFoto,{img:null}).catch(()=>{})}
   else if(t.id==='fsair'){await A.signOut(auth);fotoAtual=null;guardarFoto();subs.forEach(u=>u());subs=[];location.reload()}
 });
