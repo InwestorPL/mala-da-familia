@@ -24,7 +24,9 @@ const regraTxt=r=>{const pd=porDia(r);return pd!=null?fmtN(pd)+' por dia':REGRA_
 const ROUPA=new Set(['dia','dobro','margem','limite']);
 
 let S={dias:5,ctx:{},m:{},c:{},o:{},na:{}};
-let tab='todos',ed=null,remote=null,fech={},addG=null,delC=null,renC=null;
+let tab='todos',ed=null,remote=null,fech={},addG=null,delC=null,renC=null,busca='';
+const norm=t=>String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const CTX_NOME={praia:'praia / piscina',frio:'frio',aviao:'avião',carro:'carro',intl:'internacional'};
 try{fech=JSON.parse(localStorage.getItem('mala-fech')||'{}')}catch(e){}
 const CORES=['#2f8cff','#d6336c','#f08c00','#7a5cff','#868e96','#0ca678'];
 const corP=id=>CORES[Math.max(0,PERFIS.findIndex(p=>p.id===id))%CORES.length];
@@ -60,6 +62,15 @@ function render(){
     const sm=its?`${its.filter(i=>S.m[i.id]===2).length}/${its.length}`:nC;
     return `<button class="tab" role="tab" data-t="${k}" aria-selected="${tab===k}">${t}<small>${sm}</small></button>`}).join('');
   if(tab==='compras')return renderShop(A);
+  const q=norm(busca.trim());
+  $('bres').textContent='';
+  if(q){
+    const its=ITENS.filter(i=>norm(i.nome+' '+i.nota+' '+i.cat).includes(q));
+    $('bres').textContent=its.length?`${its.length} ite${its.length===1?'m':'ns'} encontrado${its.length===1?'':'s'} em todas as listas`:'Nada encontrado';
+    $('list').innerHTML=GRUPOS.map(G=>{const a=its.filter(i=>i.g===G.id);if(!a.length)return '';
+      return `<section class="grp" style="--gc:${G.cor}"><div class="gh"><span class="gi">${G.ico}</span><span class="gn">${G.nome}</span><span class="gc">${a.length}</span></div>${a.map(i=>row(i,true)).join('')}</section>`}).join('');
+    return;
+  }
   const V=visiveis(),its=tab==='todos'?V:V.filter(i=>i.p===tab);
   const html=GRUPOS.map(G=>{
     const todos=its.filter(i=>i.g===G.id);if(!todos.length)return '';
@@ -69,10 +80,11 @@ function render(){
   }).join('');
   $('list').innerHTML=html||'<p class="empty">Nenhum item com os filtros atuais.</p>';
 }
-function row(it){
+function row(it,naBusca){
+  const fora=it.ctx&&!S.ctx[it.ctx];
   const naI=!!S.na?.[it.id];
   const s=S.m[it.id]||0,task=it.regra==='tarefa',q=qtd(it),man=typeof S.o?.[it.id]==='number';
-  const sub=[it.nota,man?'quantidade ajustada':regraTxt(it.regra)].filter(Boolean).join(' · ');
+  const sub=[it.nota?'📝 '+it.nota:'',man?'quantidade ajustada':regraTxt(it.regra),fora?'só com '+(CTX_NOME[it.ctx]||it.ctx)+' ligado':''].filter(Boolean).join(' · ');
   const lbl=task?(s===2?'✓ Feito':'A fazer'):['Pendente','Separado','✓ Na mala'][s];
   const qb=task?'<span></span>':`<button class="qty ${q===1&&!man?'one':''}" data-q="${it.id}" aria-label="Ajustar quantidade">${q}×</button>`;
   const del=delC===it.id?'<button class="btn warn" data-del="1">Confirmar exclusão</button><button class="btn" data-del="0">Cancelar</button>':'<button class="btn warn" data-del="?">🗑 Excluir item</button>';
@@ -80,13 +92,15 @@ function row(it){
   if(ed===it.id){
     const pd=porDia(it.regra),cur=REGRAS_OP.some(([v])=>v===it.regra)?it.regra:'custom';
     const sel=`<select class="rg" data-regra aria-label="Regra de quantidade">${REGRAS_OP.map(([v,t])=>`<option value="${v}"${v===cur?' selected':''}>${t}</option>`).join('')}${cur==='custom'?`<option value="${esc(it.regra)}" selected>${fmtN(pd)} por dia (ajustado)</option>`:''}</select>`;
+    const obs=`<div class="el obs"><span>Observações</span><textarea id="obs" rows="2" placeholder="Ex.: levar a azul, comprar no aeroporto…">${esc(it.nota)}</textarea><button class="btn" data-obs="1">Salvar observação</button></div>`;
+    const mov=busca.trim()?'':`<div class="el"><span>Posição no grupo</span><button class="btn" data-mv="-1" aria-label="Subir">↑ Subir</button><button class="btn" data-mv="1" aria-label="Descer">↓ Descer</button></div>`;
     const ren=renC===it.id?`<div class="el"><input class="rn" id="rnome" value="${esc(it.nome)}" aria-label="Novo nome"><button class="btn" data-ren="1">Salvar</button><button class="btn" data-ren="0">Cancelar</button></div>`:'';
     edr=`<div class="edit">${ren}<div class="el">${renC===it.id?'':'<button class="btn" data-ren="?">✏️ Renomear</button>'}<button class="btn" data-na="1">${naI?'↩ Voltar a usar nesta viagem':'🚫 Não se aplica nesta viagem'}</button></div>`
       +(pd!=null?`<div class="el"><span>Por dia</span><button class="btn" data-pd="-1" aria-label="Menos por dia">−</button><b>${fmtN(pd)}</b><button class="btn" data-pd="1" aria-label="Mais por dia">+</button></div>`:'')
       +(task?'':`<div class="el"><span>Total da viagem</span><button class="btn" data-o="-1" aria-label="Menos">−</button><b>${q}</b><button class="btn" data-o="1" aria-label="Mais">+</button>${man?'<button class="btn" data-o="0">Automático ('+auto(it)+')</button>':''}</div>`)
-      +`<div class="el"><span>Regra</span>${sel}</div>${del}</div>`;
+      +`<div class="el"><span>Regra</span>${sel}</div>${obs}${mov}${del}</div>`;
   }
-  const quem=tab==='todos'?`<span class="pp" style="--pc:${corP(it.p)}">${esc(nomeP(it.p))}</span>`:'';
+  const quem=(tab==='todos'||naBusca)?`<span class="pp" style="--pc:${corP(it.p)}">${esc(nomeP(it.p))}</span>`:'';
   if(naI&&ed!==it.id)return `<div class="row na"><span class="ico" aria-hidden="true">${it.ico}</span><div class="nm" data-q="${it.id}" role="button" tabindex="0">${esc(it.nome)}<small>${quem}não se aplica nesta viagem</small></div><span></span><button class="st" data-na-row="${it.id}">↩ Usar</button></div>`;
   return `<div class="row ${s===2?'done':''}${naI?' na':''}"><span class="ico" aria-hidden="true">${it.ico}</span><div class="nm" data-q="${it.id}" role="button" tabindex="0">${esc(it.nome)}${quem||sub?`<small>${quem}${esc(sub)}</small>`:''}</div>${qb}<button class="st" data-i="${it.id}" data-s="${s}">${lbl}</button>${edr}${task?'':`<button class="buy" data-b="${it.id}" aria-pressed="${!!S.c[it.id]}">${S.c[it.id]?'● Falta comprar':'+ Falta comprar'}</button>`}</div>`;
 }
@@ -118,6 +132,18 @@ function alterarRegra(it,regra){
   if(S.o?.[it.id]!=null){S.o[it.id]=null;save({o:{[it.id]:null}})}
   salvarListas(L);
 }
+function campo(it,idx,valor){
+  const L=structuredClone(LISTAS),pf=L.perfis[it.pi];if(!pf)return;
+  const lines=String(pf.txt).split('\n');if(lines[it.li]===undefined)return;
+  const f=lines[it.li].split('|');while(f.length<=idx)f.push('');f[idx]=valor;
+  lines[it.li]=f.join('|').replace(/\|+\s*$/,'');pf.txt=lines.join('\n');salvarListas(L);
+}
+function mover(it,dir){
+  const viz=ITENS.filter(i=>i.pi===it.pi&&i.g===it.g);
+  const k=viz.findIndex(i=>i.id===it.id),o=viz[k+dir];if(!o)return false;
+  const L=structuredClone(LISTAS),pf=L.perfis[it.pi],lines=String(pf.txt).split('\n');
+  [lines[it.li],lines[o.li]]=[lines[o.li],lines[it.li]];pf.txt=lines.join('\n');salvarListas(L);return true;
+}
 function renomear(it,novo){
   const L=structuredClone(LISTAS),pf=L.perfis[it.pi];if(!pf)return;
   const lines=String(pf.txt).split('\n');if(lines[it.li]===undefined)return;
@@ -141,6 +167,7 @@ document.addEventListener('submit',e=>{
   adicionar(f.dataset.g,tab==='todos'?$('ap').value:tab,nome,$('ar').value,$('ac').value);
   addG=null;render();
 });
+$('busca').addEventListener('input',e=>{busca=e.target.value;$('blimpa').hidden=!busca;ed=null;render()});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.nm[data-q]')){e.preventDefault();e.target.click()}});
 function renderShop(A){
   const its=A.filter(i=>S.c[i.id]);
@@ -158,6 +185,9 @@ document.addEventListener('click',e=>{
   else if(t.dataset.pd){const it=ITENS.find(i=>i.id===ed);if(!it)return;const pd=porDia(it.regra);if(pd==null)return;
     const st=(pd+(+t.dataset.pd>0?0:-0.001))<3?0.5:1;let n=Math.round((pd+(+t.dataset.pd)*st)*2)/2;if(n<0.5)n=0.5;
     alterarRegra(it,n===1?'dia':n===2?'dobro':n===1.5?'margem':'x'+n);return}
+  else if(t.dataset.obs){const it=ITENS.find(i=>i.id===ed);if(!it)return;campo(it,3,($('obs').value||'').replace(/[|#\n\r]+/g,' ').trim())}
+  else if(t.dataset.mv){const it=ITENS.find(i=>i.id===ed);if(!it)return;mover(it,+t.dataset.mv)}
+  else if(t.id==='blimpa'){busca='';$('busca').value='';$('blimpa').hidden=true}
   else if(t.dataset.ren!==undefined){const it=ITENS.find(i=>i.id===ed);if(!it)return;
     if(t.dataset.ren==='?'){renC=ed;render();$('rnome')?.select();return}
     if(t.dataset.ren==='1'){const v=($('rnome')?.value||'').replace(/[|#]/g,' ').trim();if(v&&v!==it.nome)renomear(it,v)}

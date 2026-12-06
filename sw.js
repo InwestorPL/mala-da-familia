@@ -1,7 +1,7 @@
 // Guarda o app no celular para abrir sem internet.
 // Arquivos do app: busca sempre a versão nova quando há internet; sem internet, usa a cópia guardada.
 // Ao publicar mudanças, aumente o número da versão abaixo.
-const VERSAO='mala-v9';
+const VERSAO='mala-v10';
 const BASE=['./','index.html','app.js','icones.js','config.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png'];
 const EXTERNOS=['www.gstatic.com','fonts.googleapis.com','fonts.gstatic.com'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSAO).then(c=>c.addAll(BASE.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()))});
