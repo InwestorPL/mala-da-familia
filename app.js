@@ -34,6 +34,11 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 try{const l=JSON.parse(localStorage.getItem('mala')||'null');if(l)S=Object.assign(S,l)}catch(e){}
 
+const metade=it=>!!S.ctx.lavar&&(ROUPA.has(it.regra)||(/^x/.test(it.regra)&&it.g==='roupas'));
+// Explica a conta mostrada: "1 por dia × 4 dias = 4", e o efeito da máquina de lavar
+const conta=it=>{const pd=porDia(it.regra);if(pd==null&&it.regra!=='limite')return regraTxt(it.regra);
+  const base=pd!=null?`${fmtN(pd)} por dia × ${S.dias} dia${S.dias===1?'':'s'}`:regraTxt(it.regra);
+  return metade(it)?`${base}, metade por ter máquina de lavar`:base};
 const auto=it=>{const pd=porDia(it.regra),f=REGRA[it.regra];let q=pd!=null?Math.ceil(S.dias*pd-1e-9):f?f(S.dias):(+it.regra||1);if(S.ctx.lavar&&(ROUPA.has(it.regra)||(/^x/.test(it.regra)&&it.g==='roupas')))q=Math.max(1,Math.ceil(q/2));return q};
 const qtd=it=>{const o=S.o&&S.o[it.id];return typeof o==='number'?o:auto(it)};
 const visiveis=()=>ITENS.filter(it=>!it.ctx||S.ctx[it.ctx]);
@@ -84,7 +89,7 @@ function row(it,naBusca){
   const fora=it.ctx&&!S.ctx[it.ctx];
   const naI=!!S.na?.[it.id];
   const s=S.m[it.id]||0,task=it.regra==='tarefa',q=qtd(it),man=typeof S.o?.[it.id]==='number';
-  const sub=[it.nota?'📝 '+it.nota:'',man?'quantidade ajustada':regraTxt(it.regra),fora?'só com '+(CTX_NOME[it.ctx]||it.ctx)+' ligado':''].filter(Boolean).join(' · ');
+  const sub=[it.nota?'📝 '+it.nota:'',man?`quantidade ajustada à mão (automático seria ${auto(it)})`:conta(it),fora?'só com '+(CTX_NOME[it.ctx]||it.ctx)+' ligado':''].filter(Boolean).join(' · ');
   const lbl=task?(s===2?'✓ Feito':'A fazer'):['Pendente','Separado','✓ Na mala'][s];
   const qb=task?'<span></span>':`<button class="qty ${q===1&&!man?'one':''}" data-q="${it.id}" aria-label="Ajustar quantidade">${q}×</button>`;
   const del=delC===it.id?'<button class="btn warn" data-del="1">Confirmar exclusão</button><button class="btn" data-del="0">Cancelar</button>':'<button class="btn warn" data-del="?">🗑 Excluir item</button>';
